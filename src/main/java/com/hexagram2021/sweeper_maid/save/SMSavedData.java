@@ -42,6 +42,13 @@ public class SMSavedData extends SavedData {
 					this.dustbins.add(dustbin);
 				}
 			}
+		} else if (nbt.contains(TAG_ITEMS, Tag.TAG_LIST)) {
+			// 兼容 1.1.1 及更早版本的单一垃圾箱存档，旧数据将作为第一个垃圾箱加载喵~
+			SimpleContainer legacyDustbin = createNewDustbin();
+			legacyDustbin.fromTag(nbt.getList(TAG_ITEMS, Tag.TAG_COMPOUND));
+			synchronized (this.dustbins) {
+				this.dustbins.add(legacyDustbin);
+			}
 		}
 	}
 
@@ -79,8 +86,24 @@ public class SMSavedData extends SavedData {
 		}
 	}
 
+	/**
+	 * 获取指定索引的垃圾箱容器喵~
+	 * <p>
+	 * 索引越界时返回 null，由调用方决定如何提示，避免直接抛出异常喵~
+	 * </p>
+	 *
+	 * @param index 垃圾箱索引喵~
+	 * @return 垃圾箱容器；索引越界时返回 null 喵~
+	 */
+	@Nullable
 	public static SimpleContainer getDustbinContainer(int index) {
-		return getInstance().dustbins.get(index);
+		SMSavedData instance = getInstance();
+		synchronized (instance.dustbins) {
+			if (index < 0 || index >= instance.dustbins.size()) {
+				return null;
+			}
+			return instance.dustbins.get(index);
+		}
 	}
 
 	public void accessDustbins(Consumer<List<SimpleContainer>> consumer) {
@@ -90,8 +113,16 @@ public class SMSavedData extends SavedData {
 		this.setDirty();
 	}
 
+	/**
+	 * 初始化垃圾箱列表喵~
+	 * <p>
+	 * 根据配置调整垃圾箱数量，确保与配置一致喵~
+	 * 数量发生变化时标记存档为已修改，保证新建的空垃圾箱会被写入磁盘喵~
+	 * </p>
+	 */
 	public static void initialize() {
-		List<SimpleContainer> dustbins = getInstance().dustbins;
+		SMSavedData instance = getInstance();
+		List<SimpleContainer> dustbins = instance.dustbins;
 
 		//Initialize dustbins.
 		synchronized (dustbins) {
@@ -108,6 +139,7 @@ public class SMSavedData extends SavedData {
 					dustbins.remove(dustbins.size() - 1);
 				} while(dustbins.size() > expectedSize);
 			}
+			instance.setDirty();
 		}
 	}
 
