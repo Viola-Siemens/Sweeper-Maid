@@ -73,6 +73,10 @@ public final class SMCommonConfig {
 	 */
 	public static final ForgeConfigSpec.ConfigValue<String> MESSAGE_WRONG_DUSTBIN;
 	/**
+	 * 成功倾倒垃圾箱时的提示消息模板喵~
+	 */
+	public static final ForgeConfigSpec.ConfigValue<String> MESSAGE_SUCCESSFULLY_POUR;
+	/**
 	 * 垃圾箱名称前缀喵~
 	 */
 	public static final ForgeConfigSpec.ConfigValue<String> DUSTBIN_NAME;
@@ -92,10 +96,19 @@ public final class SMCommonConfig {
 	 * 立即清理所需的权限等级喵~
 	 */
 	public static final ForgeConfigSpec.IntValue PERMISSION_LEVEL_CLEAN;
+	/**
+	 * 倾倒垃圾桶所需的权限等级喵~
+	 */
+	public static final ForgeConfigSpec.IntValue PERMISSION_LEVEL_POUR;
+
+	/**
+	 * 是否允许向非 OP 玩家发送清理完成的聊天信息喵~
+	 */
+	public static final ForgeConfigSpec.BooleanValue SEND_CHAT_MESSAGE_TO_NORMAL_PLAYERS;
 
 	static {
 		BUILDER.push("sweeper_maid-common-config");
-		ITEM_SWEEP_INTERVAL = BUILDER.comment("If 0, disable item sweeping. If > 0, cool down (in seconds) between two item sweeping.")
+		ITEM_SWEEP_INTERVAL = BUILDER.comment("If 0, disable automatic item sweeping (manual /sweepermaid clean still works). If > 0, cool down (in seconds) between two item sweeping.")
 				.defineInRange("ITEM_SWEEP_INTERVAL", 600, 0, 360000);
 
 		ITEM_OVERLOAD_THRESHOLD = BUILDER.comment("Item overload in a chunk. If exceeded, a warning message will be sent.")
@@ -126,12 +139,16 @@ public final class SMCommonConfig {
 				.define("MESSAGE_AFTER_SWEEP", "[Sweeper Maid]: $1 dropped items, $2 unnecessary entities and $3 blacklist items are cleaned during this sweeping.");
 		MESSAGE_WRONG_DUSTBIN = BUILDER.comment("What message will be sent to players when open a wrong dustbin.")
 				.define("MESSAGE_WRONG_DUSTBIN", "[Sweeper Maid]: Wrong dustbin.");
+		MESSAGE_SUCCESSFULLY_POUR = BUILDER.comment("What message will be sent to all admins when successfully pour items out of a dustbin. \"$1\" stands for the index of dustbin.")
+				.define("MESSAGE_SUCCESSFULLY_POUR", "[Sweeper Maid]: Poured everything out of dustbin $1.");
 		DUSTBIN_NAME = BUILDER.comment("Name of dustbins.").define("DUSTBIN_NAME", "Dustbin ");
 		DUSTBIN_COUNT = BUILDER.comment("Count of dustbins").defineInRange("DUSTBIN_COUNT", 8, 1, 64);
 		CHAT_MESSAGE_AFTER_SWEEP = BUILDER.comment("What chat message will be sent to players after a sweep. Command will be appended to the end of the chat message.")
 				.define("CHAT_MESSAGE_AFTER_SWEEP", "[Sweeper Maid]: Anything's missing? Let's checkout the dustbin:");
 		PERMISSION_LEVEL_DUSTBIN = BUILDER.comment("Permission level of a player to open the dustbin.").defineInRange("PERMISSION_LEVEL_DUSTBIN", 0, 0, 4);
 		PERMISSION_LEVEL_CLEAN = BUILDER.comment("Permission level of a player to clean immediately.").defineInRange("PERMISSION_LEVEL_CLEAN", 2, 0, 4);
+		PERMISSION_LEVEL_POUR = BUILDER.comment("Permission level of a player to pour everything out of a dustbin, which removes all items in it.").defineInRange("PERMISSION_LEVEL_POUR", 2, 0, 4);
+		SEND_CHAT_MESSAGE_TO_NORMAL_PLAYERS = BUILDER.comment("If true, chat messages will be sent to non-op players.").define("SEND_CHAT_MESSAGE_TO_NORMAL_PLAYERS", true);
 		BUILDER.pop();
 		SPEC = BUILDER.build();
 	}

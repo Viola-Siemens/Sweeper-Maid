@@ -90,7 +90,10 @@ public class SweeperMaid {
 		ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, SMCommonConfig.getConfig());
 		MinecraftForge.EVENT_BUS.register(this);
 
-		clean = () -> this.sweepTickRemain = 0;
+		clean = () -> {
+			this.toSweep = true;
+			this.sweepTickRemain = SMCommonConfig.ITEM_SWEEP_INTERVAL.get() * SharedConstants.TICKS_PER_SECOND;
+		};
 	}
 
 	/**
@@ -101,10 +104,6 @@ public class SweeperMaid {
 	 * 是否需要在下一刻执行清理喵~
 	 */
 	private boolean toSweep = false;
-	/**
-	 * 是否为首次刻 tick 喵~
-	 */
-	private boolean firstTick = true;
 
 	/**
 	 * 注册模组命令事件处理喵~
@@ -125,6 +124,7 @@ public class SweeperMaid {
 	 * <p>
 	 * 在 START 阶段发送倒计时消息，在 END 阶段执行清理操作喵~
 	 * 倒计时节点：60 秒、30 秒、15 秒以及 10 秒以内每秒喵~
+	 * {@code ITEM_SWEEP_INTERVAL} 为 0 时只禁用自动倒计时，手动清理仍然生效喵~
 	 * </p>
 	 *
 	 * @param event 服务器刻 tick 事件喵~
@@ -132,27 +132,25 @@ public class SweeperMaid {
 	@SubscribeEvent
 	public void onTick(TickEvent.ServerTickEvent event) {
 		MinecraftServer server = event.getServer();
-		if (SMCommonConfig.ITEM_SWEEP_INTERVAL.get() == 0) {
-			return;
-		}
-		if (event.phase == TickEvent.Phase.START) {
-			this.prepareAndSendCountdownMessage(server);
-		} else if (event.phase == TickEvent.Phase.END) {
-			if (this.firstTick) {
-				this.firstTick = false;
-				this.toSweep = false;
-				SMSavedData.initialize();
-			} else if (this.toSweep) {
+		if (event.phase == TickEvent.Phase.END) {
+			if (this.toSweep) {
 				this.toSweep = false;
 				doSweeping(server);
 			}
+			return;
 		}
+		if (SMCommonConfig.ITEM_SWEEP_INTERVAL.get() == 0) {
+			return;
+		}
+		this.prepareAndSendCountdownMessage(server);
 	}
 
 	/**
 	 * 服务器启动后事件处理：初始化存档数据喵~
 	 * <p>
-	 * 在服务器启动后，从世界数据存储中加载或创建清洁女仆的存档数据喵~
+	 * 在服务器启动后，从世界数据存储中加载或创建清洁女仆的存档数据，
+	 * 并按配置数量补齐垃圾箱喵~
+	 * 单机切换世界时本方法会再次触发，因此这里同时重置清理倒计时状态喵~
 	 * </p>
 	 *
 	 * @param event 服务器启动事件喵~
@@ -164,6 +162,10 @@ public class SweeperMaid {
 		if (!world.isClientSide) {
 			SMSavedData worldData = world.getDataStorage().computeIfAbsent(SMSavedData::new, SMSavedData::new, SMSavedData.SAVED_DATA_NAME);
 			SMSavedData.setInstance(worldData);
+			SMSavedData.initialize();
+
+			this.sweepTickRemain = SMCommonConfig.ITEM_SWEEP_INTERVAL.get() * SharedConstants.TICKS_PER_SECOND;
+			this.toSweep = false;
 		}
 	}
 
@@ -289,30 +291,32 @@ public class SweeperMaid {
 
 		// Generate all dustbin messages and links
 		server.getPlayerList().getPlayers().forEach(player -> {
-			MutableComponent message = Component.literal(SMCommonConfig.CHAT_MESSAGE_AFTER_SWEEP.get());
+			if(SMCommonConfig.SEND_CHAT_MESSAGE_TO_NORMAL_PLAYERS.get() || server.getPlayerList().isOp(player.getGameProfile())) {
+				MutableComponent message = Component.literal(SMCommonConfig.CHAT_MESSAGE_AFTER_SWEEP.get());
 
-			instance.accessDustbins(dustbins -> {
-				if (dustbins.isEmpty()) {
-					return;
-				}
-				boolean first = true;
-				for (int i = 0; i < dustbins.size(); ++i) {
-					if (SMSavedData.getDustbinContainer(i).isEmpty()) {
-						continue;
+				instance.accessDustbins(dustbins -> {
+					if (dustbins.isEmpty()) {
+						return;
 					}
-					if (first) {
-						first = false;
-					} else {
-						message.append(Component.literal(", "));
+					boolean first = true;
+					for (int i = 0; i < dustbins.size(); ++i) {
+						if (dustbins.get(i).isEmpty()) {
+							continue;
+						}
+						if (first) {
+							first = false;
+						} else {
+							message.append(Component.literal(", "));
+						}
+						final int dustbinIndex = i;
+						message.append(Component.literal("[" + SMCommonConfig.DUSTBIN_NAME.get() + dustbinIndex + "]")
+								.withStyle(style -> style.withColor(ChatFormatting.GREEN)
+										.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/sweepermaid dustbin " + dustbinIndex))));
 					}
-					final int dustbinIndex = i;
-					message.append(Component.literal("[" + SMCommonConfig.DUSTBIN_NAME.get() + dustbinIndex + "]")
-							.withStyle(style -> style.withColor(ChatFormatting.GREEN)
-									.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/sweepermaid dustbin " + dustbinIndex))));
-				}
-			});
+				});
 
-			player.sendSystemMessage(message);
+				player.sendSystemMessage(message);
+			}
 		});
 
 		// Send overload message to players

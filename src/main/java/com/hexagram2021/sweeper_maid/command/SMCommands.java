@@ -10,6 +10,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -30,6 +31,9 @@ import javax.annotation.Nullable;
  * @author liudongyu
  */
 public final class SMCommands {
+
+	public static final String ARGUMENT_INDEX = "index";
+
 	/**
 	 * 注册清洁女仆命令喵~
 	 *
@@ -40,8 +44,19 @@ public final class SMCommands {
 				Commands.literal("dustbin").requires(stack -> stack.hasPermission(SMCommonConfig.PERMISSION_LEVEL_DUSTBIN.get()))
 						.executes(context -> dustbin(context.getSource().getPlayer(), 0)) // default the first dustbin
 						.then(
-								Commands.argument("index", IntegerArgumentType.integer(0))
-										.executes(context -> dustbin(context.getSource().getPlayer(), IntegerArgumentType.getInteger(context, "index")))
+								Commands.argument(ARGUMENT_INDEX, IntegerArgumentType.integer(0))
+										.executes(context -> dustbin(context.getSource().getPlayer(), IntegerArgumentType.getInteger(context, ARGUMENT_INDEX)))
+						).then(
+								Commands.literal("open").then(
+										Commands.argument(ARGUMENT_INDEX, IntegerArgumentType.integer(0))
+												.executes(context -> dustbin(context.getSource().getPlayer(), IntegerArgumentType.getInteger(context, ARGUMENT_INDEX)))
+								)
+						).then(
+								Commands.literal("pour").requires(stack -> stack.hasPermission(SMCommonConfig.PERMISSION_LEVEL_POUR.get()))
+										.then(
+												Commands.argument(ARGUMENT_INDEX, IntegerArgumentType.integer(0))
+														.executes(context -> pour(context.getSource(), IntegerArgumentType.getInteger(context, ARGUMENT_INDEX)))
+										)
 						)
 		).then(
 				Commands.literal("clean").requires(stack -> stack.hasPermission(SMCommonConfig.PERMISSION_LEVEL_CLEAN.get()))
@@ -53,6 +68,7 @@ public final class SMCommands {
 	 * 打开垃圾箱界面喵~
 	 * <p>
 	 * 根据索引打开对应的垃圾箱容器界面，如果索引无效则发送错误消息喵~
+	 * 校验以实际存在的垃圾箱数量为准，避免配置数量与实际列表不一致时越界喵~
 	 * </p>
 	 *
 	 * @param player 玩家实例喵~
@@ -64,22 +80,24 @@ public final class SMCommands {
 			return 0;
 		}
 
-		if (index >= 0 && index < SMCommonConfig.DUSTBIN_COUNT.get()) {
-			player.openMenu(new MenuProvider() {
-				@Override
-				public Component getDisplayName() {
-					return Component.literal(SMCommonConfig.DUSTBIN_NAME.get() + index);
-				}
-
-				@Override
-				public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player1) {
-					return ChestMenu.sixRows(id, inventory, SMSavedData.getDustbinContainer(index));
-				}
-			});
-			return 1;
+		SimpleContainer container = SMSavedData.getDustbinContainer(index);
+		if (container == null) {
+			player.sendSystemMessage(Component.literal(SMCommonConfig.MESSAGE_WRONG_DUSTBIN.get()));
+			return 0;
 		}
-		player.sendSystemMessage(Component.literal(SMCommonConfig.MESSAGE_WRONG_DUSTBIN.get()));
-		return 0;
+
+		player.openMenu(new MenuProvider() {
+			@Override
+			public Component getDisplayName() {
+				return Component.literal(SMCommonConfig.DUSTBIN_NAME.get() + index);
+			}
+
+			@Override
+			public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player1) {
+				return ChestMenu.sixRows(id, inventory, container);
+			}
+		});
+		return 1;
 	}
 
 	/**
@@ -92,6 +110,26 @@ public final class SMCommands {
 	 */
 	private static int clean() {
 		SweeperMaid.clean.run();
+		return 1;
+	}
+
+	/**
+	 * 清空一个垃圾桶喵~
+	 *
+	 * @return 命令执行结果码喵~
+	 */
+	private static int pour(CommandSourceStack stack, int index) {
+		SimpleContainer container = SMSavedData.getDustbinContainer(index);
+		if (container == null) {
+			stack.sendFailure(Component.literal(SMCommonConfig.MESSAGE_WRONG_DUSTBIN.get()));
+			return 0;
+		}
+
+		container.clearContent();
+
+		stack.sendSuccess(() -> Component.literal(
+				SMCommonConfig.MESSAGE_SUCCESSFULLY_POUR.get().replace("$1", String.valueOf(index))
+		), true);
 		return 1;
 	}
 
