@@ -46,6 +46,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * 清洁女仆模组主类，负责定期清理服务器中的掉落物品和多余实体喵~
+ * <p>
+ * 主要功能：
+ * <ul>
+ *     <li>定期扫描并清理服务器中的掉落物品</li>
+ *     <li>将清理的物品存储到垃圾箱中供玩家查询</li>
+ *     <li>支持清理额外的实体类型（如箭矢）</li>
+ *     <li>提供倒计时提示和清理结果反馈</li>
+ *     <li>支持物品黑名单和白名单配置</li>
+ *     <li>检测并警告物品过载的区块</li>
+ * </ul>
+ * </p>
+ *
+ * @author liudongyu
+ */
 @SuppressWarnings("unused")
 @Mod(SweeperMaid.MODID)
 public class SweeperMaid {
@@ -57,6 +73,9 @@ public class SweeperMaid {
 
 	public static Runnable clean = () -> {};
 
+	/**
+	 * 构造方法：注册配置和事件监听器喵~
+	 */
 	public SweeperMaid() {
 		ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, SMCommonConfig.getConfig());
 		NeoForge.EVENT_BUS.register(this);

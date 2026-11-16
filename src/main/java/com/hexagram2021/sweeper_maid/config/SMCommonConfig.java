@@ -5,6 +5,22 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
 
+/**
+ * 清洁女仆模组通用配置类喵~
+ * <p>
+ * 定义所有可配置选项，包括：
+ * <ul>
+ *     <li>清理间隔和时间设置喵~</li>
+ *     <li>物品白名单和黑名单喵~</li>
+ *     <li>额外实体类型喵~</li>
+ *     <li>消息模板和提示语喵~</li>
+ *     <li>垃圾箱数量和权限等级喵~</li>
+ *     <li>物品过载阈值和警告消息喵~</li>
+ * </ul>
+ * </p>
+ *
+ * @author liudongyu
+ */
 public final class SMCommonConfig {
 	private SMCommonConfig() {
 	}
