@@ -84,6 +84,7 @@ public final class SMCommonConfig {
 	 * 垃圾箱数量喵~
 	 */
 	public static final ForgeConfigSpec.IntValue DUSTBIN_COUNT;
+	public static final ForgeConfigSpec.BooleanValue DUSTBIN_ORDER;
 	/**
 	 * 清理完成后的聊天消息模板喵~
 	 */
@@ -143,6 +144,8 @@ public final class SMCommonConfig {
 				.define("MESSAGE_SUCCESSFULLY_POUR", "[Sweeper Maid]: Poured everything out of dustbin $1.");
 		DUSTBIN_NAME = BUILDER.comment("Name of dustbins.").define("DUSTBIN_NAME", "Dustbin ");
 		DUSTBIN_COUNT = BUILDER.comment("Count of dustbins").defineInRange("DUSTBIN_COUNT", 8, 1, 64);
+		DUSTBIN_ORDER = BUILDER.comment("Fill available space across all dustbins, then replace the oldest stack when full.")
+				.define("DUSTBIN_ORDER", false);
 		CHAT_MESSAGE_AFTER_SWEEP = BUILDER.comment("What chat message will be sent to players after a sweep. Command will be appended to the end of the chat message.")
 				.define("CHAT_MESSAGE_AFTER_SWEEP", "[Sweeper Maid]: Anything's missing? Let's checkout the dustbin:");
 		PERMISSION_LEVEL_DUSTBIN = BUILDER.comment("Permission level of a player to open the dustbin.").defineInRange("PERMISSION_LEVEL_DUSTBIN", 0, 0, 4);
