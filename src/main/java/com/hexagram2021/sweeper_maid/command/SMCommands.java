@@ -3,6 +3,7 @@ package com.hexagram2021.sweeper_maid.command;
 import com.hexagram2021.sweeper_maid.SweeperMaid;
 import com.hexagram2021.sweeper_maid.config.SMCommonConfig;
 import com.hexagram2021.sweeper_maid.save.SMSavedData;
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
@@ -61,7 +62,23 @@ public final class SMCommands {
 		).then(
 				Commands.literal("clean").requires(stack -> stack.hasPermission(SMCommonConfig.PERMISSION_LEVEL_CLEAN.get()))
 						.executes(context -> clean())
+		).then(
+				Commands.literal("order").requires(stack -> stack.hasPermission(2))
+						.executes(context -> reportOrder(context.getSource()))
+						.then(Commands.argument("enabled", BoolArgumentType.bool())
+								.executes(context -> setOrder(context.getSource(), BoolArgumentType.getBool(context, "enabled"))))
 		);
+	}
+
+	private static int reportOrder(CommandSourceStack source) {
+		source.sendSuccess(() -> Component.literal("DUSTBIN_ORDER = " + SMCommonConfig.DUSTBIN_ORDER.get()), false);
+		return 1;
+	}
+
+	private static int setOrder(CommandSourceStack source, boolean enabled) {
+		SMCommonConfig.DUSTBIN_ORDER.set(enabled);
+		SMCommonConfig.DUSTBIN_ORDER.save();
+		return reportOrder(source);
 	}
 
 	/**

@@ -16,3 +16,5 @@
     #Permission level of a player to open the dustbin.
     #Range: 0 ~ 4
     PERMISSION_LEVEL_DUSTBIN = 1
+    # 先用完所有垃圾箱的可用空间，再覆盖最早入箱的一堆。管理员可用 /sweepermaid order true 或 false 切换并保存。
+    DUSTBIN_ORDER = false

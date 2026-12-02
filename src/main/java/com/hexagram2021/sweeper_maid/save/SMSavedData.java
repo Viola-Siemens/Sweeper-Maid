@@ -44,7 +44,8 @@ public final class SMSavedData extends SavedData {
 	/**
 	 * 垃圾箱容器列表喵~
 	 */
-	public final List<SimpleContainer> dustbins = Lists.newArrayList();
+	private final List<Dustbin> dustbins = Lists.newArrayList();
+	private long nextOrder = 1;
 
 	/**
 	 * 默认构造方法喵~
@@ -61,6 +62,9 @@ public final class SMSavedData extends SavedData {
 	 * NBT 数据标签 - 垃圾箱列表喵~
 	 */
 	private static final String TAG_DUSTBINS = "Dustbins";
+	private static final String TAG_SLOT = "Slot";
+	private static final String TAG_ORDER = "Order";
+	private static final String TAG_NEXT_ORDER = "NextOrder";
 
 	/**
 	 * 从 NBT 数据加载存档数据喵~
@@ -69,21 +73,22 @@ public final class SMSavedData extends SavedData {
 	 */
 	public SMSavedData(CompoundTag nbt) {
 		this();
+		this.nextOrder = Math.max(1L, nbt.getLong(TAG_NEXT_ORDER));
 		if (nbt.contains(TAG_DUSTBINS, Tag.TAG_LIST)) {
 			ListTag dustbinList = nbt.getList(TAG_DUSTBINS, Tag.TAG_COMPOUND);
 			synchronized (this.dustbins) {
 				this.dustbins.clear();
 				for (int i = 0; i < dustbinList.size(); ++i) {
 					CompoundTag dustbinTag = dustbinList.getCompound(i);
-					SimpleContainer dustbin = createNewDustbin();
-					dustbin.fromTag(dustbinTag.getList(TAG_ITEMS, Tag.TAG_COMPOUND));
+					Dustbin dustbin = new Dustbin();
+					dustbin.loadItems(dustbinTag.getList(TAG_ITEMS, Tag.TAG_COMPOUND));
 					this.dustbins.add(dustbin);
 				}
 			}
 		} else if (nbt.contains(TAG_ITEMS, Tag.TAG_LIST)) {
 			// 兼容 1.1.1 及更早版本的单一垃圾箱存档，旧数据将作为第一个垃圾箱加载喵~
-			SimpleContainer legacyDustbin = createNewDustbin();
-			legacyDustbin.fromTag(nbt.getList(TAG_ITEMS, Tag.TAG_COMPOUND));
+			Dustbin legacyDustbin = new Dustbin();
+			legacyDustbin.loadItems(nbt.getList(TAG_ITEMS, Tag.TAG_COMPOUND));
 			synchronized (this.dustbins) {
 				this.dustbins.add(legacyDustbin);
 			}
@@ -100,12 +105,13 @@ public final class SMSavedData extends SavedData {
 	public CompoundTag save(CompoundTag nbt) {
 		synchronized (this.dustbins) {
 			ListTag dustbinList = new ListTag();
-			for (SimpleContainer dustbin : this.dustbins) {
+			for (Dustbin dustbin : this.dustbins) {
 				CompoundTag dustbinTag = new CompoundTag();
-				dustbinTag.put(TAG_ITEMS, dustbin.createTag());
+				dustbinTag.put(TAG_ITEMS, dustbin.saveItems());
 				dustbinList.add(dustbinTag);
 			}
 			nbt.put(TAG_DUSTBINS, dustbinList);
+			nbt.putLong(TAG_NEXT_ORDER, this.nextOrder);
 		}
 		return nbt;
 	}
@@ -132,13 +138,21 @@ public final class SMSavedData extends SavedData {
 	/**
 	 * 添加物品到垃圾箱喵~
 	 * <p>
-	 * 遍历所有垃圾箱，找到第一个可以容纳该物品的容器并添加喵~
+	 * 配置开启时先利用可用空间，全部装满后覆盖最早入箱的物品堆喵~
 	 * </p>
 	 *
 	 * @param stack 要添加的物品堆喵~
 	 */
 	public void addItemToDustbin(ItemStack stack) {
 		synchronized (this.dustbins) {
+			if (SMCommonConfig.DUSTBIN_ORDER.get()) {
+				ItemStack remaining = stack.copy();
+				while (!remaining.isEmpty() && this.insertOrReplaceOldest(remaining)) {
+					// 一次最多写入一个新槽，继续处理超出单槽上限的余量。
+				}
+				return;
+			}
+
 			// Find the first dustbin that can be added items.
 			for (SimpleContainer dustbin : this.dustbins) {
 				if (dustbin.canAddItem(stack)) {
@@ -147,6 +161,60 @@ public final class SMSavedData extends SavedData {
 				}
 			}
 		}
+	}
+
+	private boolean insertOrReplaceOldest(ItemStack remaining) {
+		Dustbin emptyBin = null;
+		int emptySlot = -1;
+		Dustbin oldestBin = null;
+		int oldestSlot = -1;
+		long oldestOrder = Long.MAX_VALUE;
+		int mergedIntoOldest = 0;
+
+		for (Dustbin dustbin : this.dustbins) {
+			int stackLimit = Math.min(remaining.getMaxStackSize(), dustbin.getMaxStackSize());
+			for (int slot = 0; slot < dustbin.getContainerSize(); ++slot) {
+				ItemStack stored = dustbin.getItem(slot);
+				if (stored.isEmpty()) {
+					if (emptyBin == null) {
+						emptyBin = dustbin;
+						emptySlot = slot;
+					}
+					continue;
+				}
+
+				int mergedCount = 0;
+				if (ItemStack.isSameItemSameTags(stored, remaining) && stored.getCount() < stackLimit) {
+					mergedCount = Math.min(stackLimit - stored.getCount(), remaining.getCount());
+					stored.grow(mergedCount);
+					remaining.shrink(mergedCount);
+					dustbin.setChanged();
+					if (remaining.isEmpty()) {
+						return true;
+					}
+				}
+
+				if (dustbin.orders[slot] < oldestOrder) {
+					oldestOrder = dustbin.orders[slot];
+					oldestBin = dustbin;
+					oldestSlot = slot;
+					mergedIntoOldest = mergedCount;
+				}
+			}
+		}
+
+		Dustbin target = emptyBin != null ? emptyBin : oldestBin;
+		if (target == null) {
+			return false;
+		}
+		if (emptyBin == null) {
+			// Preserve the incoming items that were merged into the stack about to be evicted.
+			remaining.grow(mergedIntoOldest);
+		}
+		int slot = emptyBin != null ? emptySlot : oldestSlot;
+		int limit = Math.min(remaining.getMaxStackSize(), target.getMaxStackSize());
+		target.setItem(slot, remaining.split(limit));
+		return true;
 	}
 
 	/**
@@ -177,7 +245,7 @@ public final class SMSavedData extends SavedData {
 	 *
 	 * @param consumer 访问垃圾箱列表的消费者函数喵~
 	 */
-	public void accessDustbins(Consumer<List<SimpleContainer>> consumer) {
+	public void accessDustbins(Consumer<List<? extends SimpleContainer>> consumer) {
 		synchronized (this.dustbins) {
 			consumer.accept(this.dustbins);
 		}
@@ -193,7 +261,7 @@ public final class SMSavedData extends SavedData {
 	 */
 	public static void initialize() {
 		SMSavedData instance = getInstance();
-		List<SimpleContainer> dustbins = instance.dustbins;
+		List<Dustbin> dustbins = instance.dustbins;
 
 		// Initialize dustbins.
 		synchronized (dustbins) {
@@ -203,7 +271,7 @@ public final class SMSavedData extends SavedData {
 			}
 			if (dustbins.size() < expectedSize) {
 				for (int i = dustbins.size(); i < expectedSize; ++i) {
-					dustbins.add(createNewDustbin());
+					dustbins.add(instance.new Dustbin());
 				}
 			} else {
 				do {
@@ -214,23 +282,64 @@ public final class SMSavedData extends SavedData {
 		}
 	}
 
-	/**
-	 * 创建新的垃圾箱容器喵~
-	 * <p>
-	 * 创建一个具有最大槽位数的简单容器，并在内容变化时标记存档数据为已修改喵~
-	 * </p>
-	 *
-	 * @return 新的垃圾箱容器喵~
-	 */
-	private static SimpleContainer createNewDustbin() {
-		return new SimpleContainer(MAX_CONTAINER_SIZE) {
-			@Override
-			public void setChanged() {
-				super.setChanged();
-				if (INSTANCE != null) {
-					INSTANCE.setDirty();
+	private final class Dustbin extends SimpleContainer {
+		private final long[] orders = new long[MAX_CONTAINER_SIZE];
+
+		private Dustbin() {
+			super(MAX_CONTAINER_SIZE);
+		}
+
+		@Override
+		public void setItem(int slot, ItemStack stack) {
+			if (stack.isEmpty()) {
+				this.orders[slot] = 0;
+			} else if (stack != this.getItem(slot)) {
+				this.orders[slot] = SMSavedData.this.nextOrder++;
+			}
+			super.setItem(slot, stack);
+		}
+
+		@Override
+		public void setChanged() {
+			super.setChanged();
+			SMSavedData.this.setDirty();
+		}
+
+		private void loadItems(ListTag items) {
+			// Legacy SimpleContainer saves contain item stacks in slot order without slot indices.
+			if (items.isEmpty() || !items.getCompound(0).contains(TAG_SLOT, Tag.TAG_INT)) {
+				this.fromTag(items);
+				return;
+			}
+			for (int i = 0; i < items.size(); ++i) {
+				CompoundTag tag = items.getCompound(i);
+				int slot = tag.getInt(TAG_SLOT);
+				if (slot < 0 || slot >= this.getContainerSize()) {
+					continue;
+				}
+				ItemStack stack = ItemStack.of(tag);
+				if (stack.isEmpty()) {
+					continue;
+				}
+				long order = tag.getLong(TAG_ORDER);
+				this.orders[slot] = order > 0 ? order : SMSavedData.this.nextOrder++;
+				SMSavedData.this.nextOrder = Math.max(SMSavedData.this.nextOrder, this.orders[slot] + 1);
+				super.setItem(slot, stack);
+			}
+		}
+
+		private ListTag saveItems() {
+			ListTag items = new ListTag();
+			for (int slot = 0; slot < this.getContainerSize(); ++slot) {
+				ItemStack stack = this.getItem(slot);
+				if (!stack.isEmpty()) {
+					CompoundTag tag = stack.save(new CompoundTag());
+					tag.putInt(TAG_SLOT, slot);
+					tag.putLong(TAG_ORDER, this.orders[slot]);
+					items.add(tag);
 				}
 			}
-		};
+			return items;
+		}
 	}
 }
